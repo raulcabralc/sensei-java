@@ -5,6 +5,8 @@
 spring:
   application:
     name: sensei
+  config:
+    import: optional:file:.env[.properties]
 
   data:
     mongodb:
