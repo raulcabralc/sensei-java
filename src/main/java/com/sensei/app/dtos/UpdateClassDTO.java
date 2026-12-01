@@ -2,6 +2,7 @@ package com.sensei.app.dtos;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
@@ -17,13 +18,23 @@ import java.util.Set;
  */
 @Data
 @NoArgsConstructor
+@Schema(
+        description = "Atualização parcial de turma. Somente subject, title, description e studentIds são aceitos; "
+                + "teacherId, materialIds ou qualquer outro campo é rejeitado com 400. Informe ao menos um campo.",
+        additionalProperties = Schema.AdditionalPropertiesValue.FALSE
+)
 public class UpdateClassDTO {
+    @Schema(description = "Opcional. Quando informado, substitui as matrículas: apenas IDs de alunos cadastrados "
+            + "(duplicados são removidos; lista vazia remove todos os alunos).")
     private List<String> studentIds;
 
+    @Schema(description = "Nova disciplina (opcional).", example = "Matemática")
     private String subject;
 
+    @Schema(description = "Novo título (opcional).", example = "Matemática - 7º ano B")
     private String title;
 
+    @Schema(description = "Nova descrição (opcional).", example = "Turma da tarde")
     private String description;
 
     @JsonIgnore

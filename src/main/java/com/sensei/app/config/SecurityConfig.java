@@ -42,8 +42,29 @@ public class SecurityConfig {
         this.authTokenFilter = authTokenFilter;
     }
 
+    /**
+     * Recursos da documentação (springdoc). Ficam públicos somente quando a documentação está
+     * habilitada; desabilitada (padrão em prod), essas rotas seguem a regra geral (401 sem token).
+     * Liberar a documentação não libera nenhum endpoint da API: as operações protegidas
+     * continuam exigindo JWT, inclusive quando executadas pelo Swagger UI.
+     */
+    static final String[] API_DOCS_PATHS = {"/v3/api-docs", "/v3/api-docs/**"};
+    static final String[] SWAGGER_UI_PATHS = {"/swagger-ui/**", "/swagger-ui.html"};
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            @Value("${springdoc.api-docs.enabled:false}") boolean apiDocsEnabled,
+            @Value("${springdoc.swagger-ui.enabled:false}") boolean swaggerUiEnabled
+    ) throws Exception {
+        if (apiDocsEnabled) {
+            http.authorizeHttpRequests(authorize -> authorize.requestMatchers(HttpMethod.GET, API_DOCS_PATHS).permitAll());
+        }
+
+        if (swaggerUiEnabled) {
+            http.authorizeHttpRequests(authorize -> authorize.requestMatchers(HttpMethod.GET, SWAGGER_UI_PATHS).permitAll());
+        }
+
         http
                 // CSRF desabilitado porque a autenticação usa exclusivamente Bearer JWT no header
                 // Authorization; não há sessão nem autenticação por cookie.

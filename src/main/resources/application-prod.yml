@@ -1,6 +1,8 @@
 # Perfil de produção. Ative com SPRING_PROFILES_ACTIVE=prod.
 # MONGODB_URI, JWT_SECRET e OPENAI_API_KEY são obrigatórias e herdadas de application.yml,
 # sem nenhum valor de fallback.
+# A documentação OpenAPI/Swagger UI permanece desabilitada (herdada de application.yml);
+# só é exposta se API_DOCS_ENABLED=true for definida explicitamente.
 
 server:
   error:

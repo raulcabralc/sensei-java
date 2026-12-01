@@ -29,6 +29,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.Arrays;
@@ -81,6 +83,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestPartException.class)
     public ResponseEntity<ApiErrorResponse> handleMissingPart(MissingServletRequestPartException e, HttpServletRequest request) {
         return respond(HttpStatus.BAD_REQUEST, "Required part '" + e.getRequestPartName() + "' is missing.", request);
+    }
+
+    /**
+     * Requisição multipart malformada. Sem este handler, MultipartException (que não define status HTTP)
+     * cairia no tratamento genérico como 500.
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ApiErrorResponse> handleMultipart(MultipartException e, HttpServletRequest request) {
+        return respond(HttpStatus.BAD_REQUEST, "Invalid multipart request.", request);
+    }
+
+    /**
+     * Upload acima de spring.servlet.multipart.max-file-size / max-request-size. Declarado explicitamente
+     * porque é subclasse de MultipartException e, sem ele, seria tratado como 400.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiErrorResponse> handleMaxUploadSize(MaxUploadSizeExceededException e, HttpServletRequest request) {
+        return respond(HttpStatus.PAYLOAD_TOO_LARGE, "Request exceeds the maximum allowed size.", request);
     }
 
     @ExceptionHandler({

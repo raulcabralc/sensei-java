@@ -21,6 +21,18 @@ spring:
       # Arquivo + campos do formulário multipart.
       max-request-size: 26MB
 
+# Documentação OpenAPI / Swagger UI (springdoc). Desabilitada por padrão (inclusive em prod);
+# habilitada no perfil dev. Para habilitar explicitamente em outro perfil: API_DOCS_ENABLED=true.
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:false}
+  default-produces-media-type: application/json
+  # Não anexar automaticamente as respostas do @RestControllerAdvice a todos os endpoints:
+  # cada operação documenta apenas os erros que realmente pode produzir.
+  override-with-generic-response: false
+
 app:
   # Segredo HMAC usado para assinar e validar os JWT. Obrigatório, sem fallback.
   # Deve ter no mínimo 32 bytes (256 bits); chaves menores são rejeitadas pela biblioteca jjwt.

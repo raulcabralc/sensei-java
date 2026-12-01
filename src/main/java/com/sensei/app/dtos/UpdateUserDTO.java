@@ -2,6 +2,7 @@ package com.sensei.app.dtos;
 
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Email;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -17,9 +18,16 @@ import java.util.Set;
  */
 @Data
 @NoArgsConstructor
+@Schema(
+        description = "Atualização parcial da própria conta. Somente name e email são aceitos; qualquer outro campo "
+                + "(role, id, password, ...) é rejeitado com 400. Informe ao menos um campo.",
+        additionalProperties = Schema.AdditionalPropertiesValue.FALSE
+)
 public class UpdateUserDTO {
+    @Schema(description = "Novo nome (opcional).", example = "Ana Souza")
     private String name;
 
+    @Schema(description = "Novo e-mail (opcional, único). Alterá-lo invalida o token atual.", example = "ana.souza@escola.edu.br")
     @Email(message = "Invalid email.")
     private String email;
 

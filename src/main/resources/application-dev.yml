@@ -7,6 +7,13 @@ spring:
       # MongoDB local sem autenticação, caso MONGODB_URI não seja informada.
       uri: ${MONGODB_URI:mongodb://localhost:27017/sensei}
 
+springdoc:
+  # Swagger UI em /swagger-ui.html e especificação em /v3/api-docs (desative com API_DOCS_ENABLED=false).
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+
 openai:
   api:
     # Permite iniciar a aplicação sem chave OpenAI no desenvolvimento.

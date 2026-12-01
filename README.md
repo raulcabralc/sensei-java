@@ -86,6 +86,7 @@ Todas as configurações sensíveis vêm de variáveis de ambiente (arquivos em 
 | `OPENAI_TIMEOUT_CONNECT` | Não | Timeout de conexão com a OpenAI. Padrão `10s`. |
 | `OPENAI_TIMEOUT_CHAT_READ` | Não | Timeout de resposta do resumo de texto. Padrão `90s`. |
 | `OPENAI_TIMEOUT_TRANSCRIPTION_READ` | Não | Timeout de resposta da transcrição de áudio. Padrão `300s`. |
+| `API_DOCS_ENABLED` | Não | Swagger UI / OpenAPI. Padrão: habilitado no `dev`, desabilitado nos demais perfis (inclusive `prod`). |
 
 > ⚠️ O Spring Boot **não** lê arquivos `.env` automaticamente. O `.env.example` serve como referência; os valores devem ser informados na Run Configuration (abaixo) ou no shell. Nunca versione um `.env` real (ele já está no `.gitignore`).
 
@@ -216,6 +217,43 @@ Erros de validação (`400`) incluem também `fieldErrors`:
 | `409` | Conflito com o estado atual (e-mail em uso, transição de status inválida, exclusão com dependências) |
 | `500` | Erro interno (detalhes apenas no log do servidor) |
 | `502` | Falha ou timeout na comunicação com a OpenAI |
+
+### 11. Documentação interativa (Swagger / OpenAPI)
+
+A documentação é gerada pelo [springdoc-openapi](https://springdoc.org/v2/) (`org.springdoc:springdoc-openapi-starter-webmvc-ui` 2.10.1, linha 2.x compatível com Spring Boot 3).
+
+| Recurso | Endereço (perfil `dev`) |
+|---|---|
+| Swagger UI | http://localhost:8080/swagger-ui.html (redireciona para `/swagger-ui/index.html`) |
+| Especificação OpenAPI (JSON) | http://localhost:8080/v3/api-docs |
+
+* **Habilitação:** ligada no perfil `dev`; desligada por padrão nos demais perfis, inclusive `prod`. Para controlar explicitamente, defina `API_DOCS_ENABLED=true` ou `false`. Com a documentação desligada, essas rotas não são servidas nem liberadas (respondem 401 sem token).
+* **Documentação ≠ acesso:** abrir o Swagger UI e ler a especificação não exige token, mas **executar** uma operação protegida (ícone de cadeado) exige um JWT válido e respeita as mesmas regras de papel e propriedade da API. Somente `POST /auth/register` e `POST /auth/login` são públicos.
+
+**Fluxo no Swagger UI**
+
+1. Abra http://localhost:8080/swagger-ui.html.
+2. Em **1. Autenticação → POST /auth/register**, clique em *Try it out* e cadastre um professor:
+   ```json
+   { "name": "Ana Souza", "email": "ana@escola.edu.br", "password": "senhaSegura123", "role": "TEACHER" }
+   ```
+   Resposta esperada: **201**, sem senha no corpo.
+3. Em **POST /auth/login**, envie `{"email": "ana@escola.edu.br", "password": "senhaSegura123"}` e copie o valor de `token` da resposta.
+4. Clique em **Authorize** (topo da página), cole **somente o token** (o Swagger UI adiciona `Bearer`) e confirme. O token fica apenas na aba aberta do navegador; ao recarregar a página, autorize novamente.
+5. Teste um endpoint protegido, por exemplo **2. Usuários → GET /user/me** (200 com os seus dados). Sem autorizar, a mesma chamada retorna 401.
+
+**Roteiro de demonstração acadêmica (≈ 10 min)**
+
+1. **Segurança:** sem Authorize, chame `GET /class/` → 401 no formato padrão de erro.
+2. **Cadastro e login:** registre um professor e um aluno (`role: STUDENT`); faça login como professor e use Authorize.
+3. **Turmas:** obtenha o `id` do aluno em `GET /user/` e crie uma turma em `POST /class/create` com `studentIds: ["<id do aluno>"]`.
+4. **Materiais:** crie um material `BASIC` em `POST /material/create` (status `WAITING`) e aprove-o em `POST /material/status/{materialId}/APPROVED`; aprovar de novo retorna 409.
+5. **Autorização por papel:** faça login como aluno, use Authorize com o novo token e mostre:
+   * `GET /class/{classId}` sem `studentIds`/`materialIds`;
+   * `GET /material/{classId}` apenas com materiais aprovados;
+   * `POST /class/create` → 403.
+6. **Isolamento:** um segundo professor recebe 404 ao consultar a turma do primeiro (como se não existisse).
+7. **IA (opcional, consome créditos):** com `OPENAI_API_KEY` configurada, `POST /ai/summarize` cria um material `WAITING` na turma; `POST /ai/transcribe` aceita upload de áudio de até 25 MB. Sem chave, essas operações retornam 502.
 
 ## 🎯 Objetivo
 
