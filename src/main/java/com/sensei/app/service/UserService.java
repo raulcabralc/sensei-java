@@ -13,6 +13,7 @@ import com.sensei.app.model.User;
 import com.sensei.app.repository.ClassRepository;
 import com.sensei.app.repository.MaterialRepository;
 import com.sensei.app.repository.UserRepository;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -65,7 +66,7 @@ public class UserService {
 
         user.setPassword(passwordEncoder.encode(user.getPassword()));
 
-        this.userRepository.save(user);
+        this.saveUser(user);
 
         return ResponseUserDTO.from(user);
     }
@@ -100,7 +101,7 @@ public class UserService {
             user.setEmail(updateDTO.getEmail());
         }
 
-        this.userRepository.save(user);
+        this.saveUser(user);
 
         return ResponseUserDTO.from(user);
     }
@@ -134,6 +135,19 @@ public class UserService {
 
         if (user.isPresent()) {
             throw new EmailAlreadyExistsException("The email " + email + " is already registered");
+        }
+    }
+
+    /**
+     * A verificação prévia (emailRegistered) não impede que duas requisições simultâneas usem o
+     * mesmo e-mail; o índice único ux_users_email (migração V1) garante a unicidade no banco.
+     * Em users, o único índice único além de _id (gerado pelo MongoDB) é o de e-mail.
+     */
+    private void saveUser(User user) {
+        try {
+            this.userRepository.save(user);
+        } catch (DuplicateKeyException e) {
+            throw new EmailAlreadyExistsException("The email " + user.getEmail() + " is already registered");
         }
     }
 

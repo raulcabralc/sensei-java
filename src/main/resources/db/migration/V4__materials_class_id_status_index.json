@@ -1,0 +1,9 @@
+{
+  "createIndexes": "materials",
+  "indexes": [
+    {
+      "key": { "classId": 1, "status": 1 },
+      "name": "ix_materials_class_id_status"
+    }
+  ]
+}

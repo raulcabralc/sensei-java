@@ -4,3 +4,5 @@
 *.cmd text eol=crlf
 *.sh text eol=lf
 /.mvn/wrapper/maven-wrapper.properties text eol=lf
+# Migrações Flyway: conteúdo byte a byte estável (o checksum registrado no histórico depende do arquivo).
+/src/main/resources/db/migration/*.json text eol=lf

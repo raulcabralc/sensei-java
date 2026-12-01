@@ -87,6 +87,8 @@ Todas as configurações sensíveis vêm de variáveis de ambiente (arquivos em 
 | `OPENAI_TIMEOUT_CHAT_READ` | Não | Timeout de resposta do resumo de texto. Padrão `90s`. |
 | `OPENAI_TIMEOUT_TRANSCRIPTION_READ` | Não | Timeout de resposta da transcrição de áudio. Padrão `300s`. |
 | `API_DOCS_ENABLED` | Não | Swagger UI / OpenAPI. Padrão: habilitado no `dev`, desabilitado nos demais perfis (inclusive `prod`). |
+| `FLYWAY_ENABLED` | Não | Migrações do MongoDB na inicialização. Padrão `true`. |
+| `FLYWAY_BASELINE_ON_MIGRATE` | Não | Padrão `false`. Somente para banco já populado sem histórico Flyway, uma única vez (ver seção 12). |
 
 > ⚠️ O Spring Boot **não** lê arquivos `.env` automaticamente. O `.env.example` serve como referência; os valores devem ser informados na Run Configuration (abaixo) ou no shell. Nunca versione um `.env` real (ele já está no `.gitignore`).
 
@@ -254,6 +256,88 @@ A documentação é gerada pelo [springdoc-openapi](https://springdoc.org/v2/) (
    * `POST /class/create` → 403.
 6. **Isolamento:** um segundo professor recebe 404 ao consultar a turma do primeiro (como se não existisse).
 7. **IA (opcional, consome créditos):** com `OPENAI_API_KEY` configurada, `POST /ai/summarize` cria um material `WAITING` na turma; `POST /ai/transcribe` aceita upload de áudio de até 25 MB. Sem chave, essas operações retornam 502.
+
+### 12. Versionamento do banco com Flyway
+
+**Para que serve.** O [Flyway](https://documentation.red-gate.com/fd/) aplica mudanças de estrutura do banco como **migrações versionadas** (V1, V2, ...), registra no próprio banco quais já foram aplicadas e nunca as reaplica. Toda instalação do Sensei chega ao mesmo estado de forma reproduzível.
+
+**Por que Native Connectors.** O banco do Sensei é MongoDB. Desde o Flyway 12, o MongoDB é suportado apenas pelos *Native Connectors* (sem JDBC), com migrações em JSON executadas pelo driver oficial do MongoDB (o `mongosh` não é necessário).
+
+**Versão.** Flyway **12.0.2** (edição open source): `flyway-core`, `flyway-database-nc-mongodb`, `flyway-nc-scanners`, `flyway-verb-migrate` e `flyway-verb-info`, todos via a propriedade `flyway.version` do `pom.xml`. A 12.0.2 é a última versão com Jackson 2, compatível com o Spring Boot 3.5 sem ajustes. Os verbos e o scanner são obrigatórios: sem eles o Flyway tenta o caminho JDBC e falha.
+
+**Migrações** (`src/main/resources/db/migration`, um comando MongoDB por arquivo):
+
+| Versão | Arquivo | Coleção | Índice |
+|---|---|---|---|
+| 1 | `V1__users_email_unique_index.json` | `users` | `ux_users_email` — `{email: 1}`, **único** (diferencia maiúsculas/minúsculas) |
+| 2 | `V2__classes_teacher_id_index.json` | `classes` | `ix_classes_teacher_id` — `{teacherId: 1}` |
+| 3 | `V3__classes_student_ids_index.json` | `classes` | `ix_classes_student_ids` — `{studentIds: 1}` (multikey: indexa cada aluno do array) |
+| 4 | `V4__materials_class_id_status_index.json` | `materials` | `ix_materials_class_id_status` — `{classId: 1, status: 1}` |
+
+**Execução na inicialização.** A classe `config/FlywayMongoConfig` cria o Flyway com a mesma `spring.data.mongodb.uri` da aplicação (incluindo usuário, senha e `authSource`) e executa `migrate` durante a inicialização do Spring, **antes** de o servidor web aceitar requisições. As migrações rodam sem transação (em replica set, o MongoDB não permite criar índices em coleções existentes dentro de transações). Se uma migração falhar, a aplicação **não inicia** e a mensagem indica o motivo, sem credenciais. `clean` está desabilitado.
+
+| Propriedade | Padrão | Efeito |
+|---|---|---|
+| `spring.flyway.enabled` | `false` | Desliga a autoconfiguração JDBC do Spring Boot (não usada com MongoDB). |
+| `app.flyway.enabled` (`FLYWAY_ENABLED`) | `true` | Liga/desliga a integração com o MongoDB. Os testes automatizados a desligam. |
+| `app.flyway.baseline-on-migrate` (`FLYWAY_BASELINE_ON_MIGRATE`) | `false` | Baseline na versão 0 para banco populado sem histórico (uso único, após diagnóstico). |
+
+Logs esperados: primeira execução `Successfully applied 4 migrations to schema "sensei", now at version v4`; seguintes `Schema "sensei" is up to date. No migration necessary.`
+
+**Verificar no MongoDB Compass** (banco `sensei`):
+
+* Coleção `flyway_schema_history`: um documento por migração com `version`, `description`, `script`, `checksum`, `installed_on`, `execution_time` e `success` (`true` quando aplicada).
+* Aba *Indexes* de `users`, `classes` e `materials`: índices `ux_users_email`, `ix_classes_teacher_id`, `ix_classes_student_ids` e `ix_materials_class_id_status`.
+
+**Diagnóstico somente leitura** (Compass → *Aggregations*/*Shell*; nenhuma dessas consultas altera dados):
+
+```javascript
+// E-mails duplicados (impedem a V1)
+db.users.aggregate([{ $group: { _id: "$email", total: { $sum: 1 } } }, { $match: { total: { $gt: 1 } } }])
+// Status de materiais existentes (esperado: WAITING e/ou APPROVED)
+db.materials.distinct("status")
+// Índices presentes
+db.users.getIndexes(); db.classes.getIndexes(); db.materials.getIndexes()
+// Histórico do Flyway
+db.flyway_schema_history.find({}, { version: 1, script: 1, checksum: 1, success: 1 }).sort({ installed_rank: 1 })
+```
+
+**Nova migração.** Crie o próximo número (`V5__descricao_em_snake_case.json`) com **um** comando MongoDB. Nunca edite uma migração já aplicada: o checksum registrado deixaria de conferir e a inicialização falharia em todos os bancos já migrados (o teste `FlywayMigrationFilesTest` também bloqueia essa edição).
+
+**Banco existente sem histórico.** Se o banco já tem dados mas não tem `flyway_schema_history`, a inicialização é recusada (`Found non-empty schema(s) ... but no schema history table`). Procedimento:
+
+1. Faça backup do banco.
+2. Execute o diagnóstico acima: corrija manualmente e-mails duplicados, se houver; confira índices com os mesmos nomes da tabela de migrações.
+3. Inicie **uma vez** com `FLYWAY_BASELINE_ON_MIGRATE=true`. O baseline é registrado na versão 0, de modo que **nenhuma** migração é pulada: V1–V4 são aplicadas em seguida.
+4. Remova a variável (volte a `false`).
+
+Use baseline somente nesse caso (banco populado criado antes do Flyway), nunca para contornar uma falha.
+
+**Migração com falha.** O histórico registra a migração com `success: false` e as inicializações seguintes param em `Validate failed`. Não há correção automática:
+
+1. Leia a mensagem (ex.: `E11000 duplicate key` na V1 indica e-mails repetidos).
+2. Corrija a causa manualmente no banco (ex.: resolva os e-mails duplicados).
+3. Remova o registro com falha: `db.flyway_schema_history.deleteOne({ version: "1", success: false })` (equivale ao `repair` do Flyway para este caso).
+4. Inicie a aplicação novamente.
+
+**Por que o `repair` não é automático:** ele marca o histórico como consistente; executado sem corrigir a causa, esconderia o problema e deixaria o banco sem as garantias da migração (por exemplo, sem o índice único de e-mail).
+
+**Testar sem modificar dados existentes.**
+
+* `./mvnw clean verify` não usa MongoDB: os testes desligam o Flyway (`src/test/resources/config/application.properties`) e simulam os repositories.
+* Teste de integração real (`FlywayMongoIntegrationTest`): cria um `mongod` **temporário** em `127.0.0.1`, numa porta livre e com diretório de dados próprio, e o remove ao final. Requer o executável do MongoDB Community Server:
+  ```bash
+  ./mvnw verify -Dsensei.it.mongod=/caminho/para/mongod      # Windows: -Dsensei.it.mongod=C:\...\mongod.exe
+  ```
+  Cobre banco vazio, segunda execução, banco populado sem histórico, baseline 0, e-mails duplicados, índices preexistentes, histórico divergente, replica set e autenticação. Nunca conecta ao MongoDB de desenvolvimento.
+
+**Roteiro de demonstração (≈ 5 min)**
+
+1. Mostre os arquivos em `src/main/resources/db/migration` e a configuração em `FlywayMongoConfig`.
+2. Com um banco **vazio** (ex.: `MONGODB_URI=mongodb://localhost:27017/sensei_demo`), inicie a aplicação: o log mostra `Successfully applied 4 migrations`.
+3. No Compass, abra `flyway_schema_history` (versões 1–4, `success: true`) e os índices das coleções.
+4. Reinicie a aplicação: `Schema "sensei_demo" is up to date`.
+5. No Swagger, cadastre duas vezes o mesmo e-mail: a segunda resposta é **409** (garantida também pelo índice único).
 
 ## 🎯 Objetivo
 

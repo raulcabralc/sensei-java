@@ -22,6 +22,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -215,6 +216,26 @@ class AuthAndUserSecurityTest {
                     .andExpect(status().isConflict());
 
             verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void concurrentRegistrationRejectedByUniqueIndexReturnsConflict() throws Exception {
+            // A verificação prévia não encontra o e-mail, mas outra requisição o gravou antes:
+            // o índice único ux_users_email (Flyway V1) rejeita a inserção.
+            when(userRepository.findByEmail("corrida@test.com")).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenThrow(new DuplicateKeyException(
+                    "E11000 duplicate key error collection: sensei.users index: ux_users_email dup key: { email: \"corrida@test.com\" }"));
+
+            String body = register("""
+                    {"name":"Corrida","email":"corrida@test.com","role":"STUDENT","password":"senhaSegura123"}
+                    """)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.error").value("Conflict"))
+                    .andExpect(jsonPath("$.message").value("The email corrida@test.com is already registered"))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(body).doesNotContain("E11000").doesNotContain("ux_users_email").doesNotContain("sensei.users");
         }
 
         @Test
@@ -513,6 +534,21 @@ class AuthAndUserSecurityTest {
                     .andExpect(status().isConflict());
 
             verify(userRepository, never()).save(any());
+        }
+
+        @Test
+        void concurrentEmailUpdateRejectedByUniqueIndexReturnsConflict() throws Exception {
+            User student = persistedUser("s1", "aluno@test.com", UserRole.STUDENT);
+            when(userRepository.findByEmail("disputado@test.com")).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenThrow(new DuplicateKeyException("E11000 duplicate key error"));
+
+            String body = mvc.perform(patch("/user/update/s1").header(HttpHeaders.AUTHORIZATION, bearer(student))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"email\":\"disputado@test.com\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message").value("The email disputado@test.com is already registered"))
+                    .andReturn().getResponse().getContentAsString();
+
+            assertThat(body).doesNotContain("E11000");
         }
 
         @Test

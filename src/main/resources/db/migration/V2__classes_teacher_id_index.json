@@ -1,0 +1,9 @@
+{
+  "createIndexes": "classes",
+  "indexes": [
+    {
+      "key": { "teacherId": 1 },
+      "name": "ix_classes_teacher_id"
+    }
+  ]
+}

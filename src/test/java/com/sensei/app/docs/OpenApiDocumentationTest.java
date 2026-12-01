@@ -90,7 +90,20 @@ class OpenApiDocumentationTest {
     @MockitoBean
     private MaterialRepository materialRepository;
 
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<org.flywaydb.core.Flyway> flyway;
+
     private String spec;
+
+    /**
+     * Proteção: contextos de teste completos nunca executam migrações (src/test/resources/config/
+     * application.properties define app.flyway.enabled=false). Sem isso, este teste migraria o
+     * MongoDB apontado por spring.data.mongodb.uri.
+     */
+    @Test
+    void flywayIntegrationIsDisabledInTestContexts() {
+        assertThat(flyway.getIfAvailable()).isNull();
+    }
 
     @BeforeEach
     void loadSpecification() throws Exception {

@@ -18,6 +18,7 @@ import com.sensei.app.security.SecurityErrorResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -164,6 +165,15 @@ public class GlobalExceptionHandler {
     })
     public ResponseEntity<ApiErrorResponse> handleConflict(RuntimeException e, HttpServletRequest request) {
         return respond(HttpStatus.CONFLICT, e.getMessage(), request);
+    }
+
+    /**
+     * Violação de índice único fora dos fluxos que já a traduzem (ex.: e-mail no UserService).
+     * Mensagem genérica: a mensagem do MongoDB (E11000) inclui índice e valores duplicados.
+     */
+    @ExceptionHandler(DuplicateKeyException.class)
+    public ResponseEntity<ApiErrorResponse> handleDuplicateKey(DuplicateKeyException e, HttpServletRequest request) {
+        return respond(HttpStatus.CONFLICT, "The request conflicts with existing data.", request);
     }
 
     /**

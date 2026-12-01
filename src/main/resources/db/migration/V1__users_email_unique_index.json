@@ -1,0 +1,10 @@
+{
+  "createIndexes": "users",
+  "indexes": [
+    {
+      "key": { "email": 1 },
+      "name": "ux_users_email",
+      "unique": true
+    }
+  ]
+}

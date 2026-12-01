@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -1018,6 +1019,23 @@ class ClassMaterialAiAuthorizationTest {
                     .andExpect(status().isMethodNotAllowed())
                     .andExpect(jsonPath("$.status").value(405))
                     .andExpect(jsonPath("$.message").value("HTTP method not supported for this resource."));
+        }
+
+        @Test
+        void duplicateKeyOutsideEmailFlowsReturnsAGeneric409() throws Exception {
+            when(userRepository.findAllById(List.of("s1"))).thenReturn(List.of(s1));
+            when(classRepository.save(any(Class.class))).thenThrow(new DuplicateKeyException(
+                    "E11000 duplicate key error collection: sensei.classes index: some_index dup key: { x: 1 }"));
+
+            String body = postJson("/class/create", t1, NEW_CLASS_JSON)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.error").value("Conflict"))
+                    .andExpect(jsonPath("$.message").value("The request conflicts with existing data."))
+                    .andReturn().getResponse().getContentAsString();
+
+            // Não atribui o conflito ao e-mail nem expõe índice/valores do MongoDB.
+            assertThat(body).doesNotContain("E11000").doesNotContain("some_index").doesNotContain("email");
         }
 
         @Test

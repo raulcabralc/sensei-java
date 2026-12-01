@@ -14,6 +14,11 @@ spring:
       # A evolução de índices/estruturas será feita por migrações versionadas.
       auto-index-creation: false
 
+  flyway:
+    # Autoconfiguração JDBC do Spring Boot desligada: o projeto não tem DataSource JDBC.
+    # As migrações do MongoDB são executadas pela integração própria (app.flyway.*).
+    enabled: false
+
   servlet:
     multipart:
       # A API de transcrição da OpenAI aceita arquivos de até 25 MB.
@@ -34,6 +39,15 @@ springdoc:
   override-with-generic-response: false
 
 app:
+  flyway:
+    # Integração Flyway + MongoDB (config/FlywayMongoConfig): aplica as migrações de
+    # classpath:db/migration na inicialização, usando spring.data.mongodb.uri.
+    # false: nenhuma migração é executada (ex.: instâncias extras, manutenção).
+    enabled: ${FLYWAY_ENABLED:true}
+    # Banco já populado sem histórico Flyway: a inicialização é recusada. Somente após o
+    # diagnóstico descrito no README, habilite UMA vez com FLYWAY_BASELINE_ON_MIGRATE=true
+    # (baseline na versão 0: nenhuma migração é pulada).
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:false}
   # Segredo HMAC usado para assinar e validar os JWT. Obrigatório, sem fallback.
   # Deve ter no mínimo 32 bytes (256 bits); chaves menores são rejeitadas pela biblioteca jjwt.
   jwtSecret: ${JWT_SECRET}

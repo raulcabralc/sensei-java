@@ -30,6 +30,12 @@
         <java.version>17</java.version>
         <!-- Linha 2.x: compatível com Spring Boot 3.x (a 3.x do springdoc é para Spring Boot 4). -->
         <springdoc.version>2.10.1</springdoc.version>
+        <!--
+          Flyway com MongoDB (Native Connectors). Sobrescreve o flyway.version gerenciado pelo
+          Spring Boot 3.5.7 (11.7.2). A 12.0.2 é a última versão com Jackson 2, compatível com o
+          BOM do Boot sem overrides (a 12.0.3+ usa Jackson 3). Comprovado no Lote 04A.
+        -->
+        <flyway.version>12.0.2</flyway.version>
     </properties>
     <dependencies>
         <dependency>
@@ -53,6 +59,36 @@
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
             <version>${springdoc.version}</version>
+        </dependency>
+
+        <!--
+          Flyway + MongoDB Native Connector. Os verbos (migrate/info) e o scanner são artefatos
+          separados: sem eles, Flyway.migrate() cai no caminho JDBC e falha. Não incluir
+          flyway-verb-clean nem o conector JDBC antigo (flyway-database-mongodb).
+        -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-database-nc-mongodb</artifactId>
+            <version>${flyway.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-nc-scanners</artifactId>
+            <version>${flyway.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-verb-migrate</artifactId>
+            <version>${flyway.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-verb-info</artifactId>
+            <version>${flyway.version}</version>
         </dependency>
 
         <dependency>
