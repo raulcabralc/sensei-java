@@ -111,9 +111,14 @@ $b = New-Object byte[] 48; [Security.Cryptography.RandomNumberGenerator]::Create
 3. **Environment variables:** clique no ícone ao lado do campo e cole as variáveis no formato `NOME=valor`, uma por linha, por exemplo:
    ```
    SPRING_PROFILES_ACTIVE=dev
+   MONGODB_URI=mongodb://localhost:27017/sensei_demo
    JWT_SECRET=<valor gerado no passo anterior>
-   OPENAI_API_KEY=<sua chave, ou deixe vazio no dev>
+   FLYWAY_ENABLED=true
+   FLYWAY_BASELINE_ON_MIGRATE=false
    ```
+   `OPENAI_API_KEY` pode ser omitida no `dev` (apenas `/ai/**` deixa de funcionar).
+
+   > ⚠️ Sem `MONGODB_URI`, o perfil `dev` usa o banco `sensei`. Para demonstrações, prefira um banco **novo e exclusivo** (como `sensei_demo`): as migrações Flyway são aplicadas a ele na primeira inicialização. Um banco já populado e sem histórico Flyway impede a inicialização até o procedimento da seção 12.
 4. **Perfil:** no IntelliJ Ultimate é possível usar o campo **Active profiles** (`dev`); em qualquer edição, `SPRING_PROFILES_ACTIVE=dev` nas variáveis ou `-Dspring.profiles.active=dev` em *VM options* têm o mesmo efeito.
 
 Sem perfil ativo, a aplicação usa apenas `application.yml` e exige `MONGODB_URI`, `JWT_SECRET` e `OPENAI_API_KEY`.
@@ -144,14 +149,16 @@ Compilar e executar os testes automatizados (não exigem MongoDB nem OpenAI):
 
 ### 6. Identificando uma inicialização bem-sucedida
 
-No console, procure por:
+No console, procure por (nesta ordem):
 
 * `The following 1 profile is active: "dev"`
-* `Tomcat started on port 8080 (http)`
+* Primeira inicialização em banco novo: `Migrating schema "sensei_demo" to version "1 - users email unique index" [non-transactional]` (… até a versão 4) e `Successfully applied 4 migrations to schema "sensei_demo", now at version v4`
+* Inicializações seguintes: `Schema "sensei_demo" is up to date. No migration necessary.`
+* `Flyway: N migration(s) applied to database "sensei_demo"; current version: 4`
+* `Tomcat started on port 8080 (http)` — o servidor só abre a porta **depois** das migrações.
 * `Started SenseiApplication in ... seconds`
-* `Monitor thread successfully connected to server` — confirma a conexão com o MongoDB.
 
-O driver do MongoDB conecta de forma assíncrona: a aplicação **inicia mesmo com o MongoDB desligado**, mas registra `Exception in monitor thread while connecting to server ...` e todas as operações com dados (inclusive o login) falham.
+Com o Flyway habilitado, o MongoDB precisa estar acessível na inicialização: com o banco desligado, a aplicação **não inicia**. Após cerca de 30 segundos (tempo de seleção de servidor do driver), registra `Flyway migration failed: Timed out while waiting for a server ...` e encerra, sem abrir a porta.
 
 Teste rápido, sem token: `curl -i http://localhost:8080/user/` deve responder **401** em JSON, o que confirma que a cadeia de segurança está ativa.
 
@@ -274,7 +281,7 @@ A documentação é gerada pelo [springdoc-openapi](https://springdoc.org/v2/) (
 | 3 | `V3__classes_student_ids_index.json` | `classes` | `ix_classes_student_ids` — `{studentIds: 1}` (multikey: indexa cada aluno do array) |
 | 4 | `V4__materials_class_id_status_index.json` | `materials` | `ix_materials_class_id_status` — `{classId: 1, status: 1}` |
 
-**Execução na inicialização.** A classe `config/FlywayMongoConfig` cria o Flyway com a mesma `spring.data.mongodb.uri` da aplicação (incluindo usuário, senha e `authSource`) e executa `migrate` durante a inicialização do Spring, **antes** de o servidor web aceitar requisições. As migrações rodam sem transação (em replica set, o MongoDB não permite criar índices em coleções existentes dentro de transações). Se uma migração falhar, a aplicação **não inicia** e a mensagem indica o motivo, sem credenciais. `clean` está desabilitado.
+**Execução na inicialização.** A classe `config/FlywayMongoConfig` cria o Flyway com a mesma `spring.data.mongodb.uri` da aplicação (incluindo usuário, senha e `authSource`) e executa `migrate` durante a inicialização do Spring, **antes** de o servidor web aceitar requisições. As migrações rodam sem transação (em replica set, o MongoDB não permite criar índices em coleções existentes dentro de transações). Se uma migração falhar, a aplicação **não inicia** e a mensagem indica o motivo, sem credenciais. `clean` está desabilitado. Na inicialização, as migrações são copiadas do classpath para um diretório temporário (`sensei-flyway-migrations-*`, removido ao encerrar a aplicação), pois o Native Connector lê os arquivos do sistema de arquivos e não consegue lê-los dentro do JAR executável.
 
 | Propriedade | Padrão | Efeito |
 |---|---|---|
